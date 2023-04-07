@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
+use App\Notifications\Login;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
@@ -25,11 +28,26 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $user = User::where(['email' => request('email')])->first();
 
-        $request->session()->regenerate();
+        if (!$user) {
+            return back()->withErrors(['email' => 'No matching account found.']);
+        }
 
-        return redirect()->intended(RouteServiceProvider::HOME);
+        $link = URL::temporarySignedRoute('login.token', now()->addHour(), ['user' => $user->id]);
+        $user->notify(new Login($link));
+
+        // generate a temp url and email user.
+        return back()->with(['status' => 'Please check your email for a login link!']);
+    }
+
+    public function loginViaToken(User $user)
+    {
+        Auth::login($user);
+
+        request()->session()->regenerate();
+
+        return redirect(RouteServiceProvider::HOME);
     }
 
     /**
